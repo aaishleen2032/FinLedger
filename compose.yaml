@@ -1,0 +1,57 @@
+name: finledger
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: finledger
+      POSTGRES_USER: postgres
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Generate .env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    volumes:
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-finledger.sh:ro
+      - db_data:/var/lib/postgresql/data
+    networks: [storage]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d finledger"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://finledger:${DB_APP_PASSWORD}@db:5432/finledger
+      JWT_SECRET: ${JWT_SECRET:?Generate .env first}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set explicit browser origins}
+      ENABLE_DEMO: ${ENABLE_DEMO:-false}
+      TRUSTED_PROXY: ${PROXY_SUBNET:-172.29.76.0/24}
+      API_ROOT_PATH: /api
+    networks: [storage, proxy]
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [proxy]
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+
+networks:
+  storage:
+    internal: true
+  proxy:
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:-172.29.76.0/24}
+volumes:
+  db_data:

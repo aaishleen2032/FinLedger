@@ -1,0 +1,12 @@
+services:
+  backend:
+    environment:
+      APP_ENV: production
+  frontend:
+    ports:
+      - "0.0.0.0:443:443"
+    volumes:
+      - ./frontend/nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - /var/www/certbot:/var/www/certbot:ro
+      - /etc/letsencrypt/live/finledger:/etc/letsencrypt/live/finledger:ro
+      - /etc/letsencrypt/archive/finledger:/etc/letsencrypt/archive/finledger:ro
